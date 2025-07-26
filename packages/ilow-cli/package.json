@@ -1,0 +1,28 @@
+{
+  "name": "ilow-cli",
+  "version": "1.0.3",
+  "description": "ILOW平台配套脚手架",
+  "main": "src/index.js",
+  "type": "module",
+  "bin": {
+    "ilow": "cli.js"
+  },
+  "scripts": {
+    "start": "node cli.js",
+    "dev": "nodemon cli.js",
+    "prepublish": "npm audit"
+  },
+  "dependencies": {
+    "@types/react": "^19.1.2",
+    "chalk": "^5.3.0",
+    "commander": "^11.0.0",
+    "cross-spawn": "^7.0.6",
+    "figlet": "^1.7.0",
+    "inquirer": "^9.2.12",
+    "ora": "^8.2.0",
+    "tapable": "^2.2.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.0"
+  }
+}
