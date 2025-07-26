@@ -1,0 +1,45 @@
+.code-editor-container {
+  :global {
+    .cm-editor {
+      // outline: transparent !important;
+      border-radius: 3px;
+      outline: 1px solid var(--border-1) !important;
+      box-sizing: border-box;
+      background-color: transparent !important;
+      cursor: text;
+      overflow: visible;
+      .cm-line {
+      }
+
+      .cm-cursor {
+        border-left-color: var(--cursor-1) !important;
+      }
+
+      .ͼd {
+        color: var(--text-input-2);
+      }
+      .ͼq {
+        color: var(--text-input-2);
+      }
+
+      // .cm-tooltip.cm-tooltip-autocomplete {
+      //   max-width: 1000px;
+      // }
+
+      &:hover {
+        outline: 1px solid var(--border-hover-1) !important;
+      }
+      &.cm-focused {
+        outline: 2px solid var(--border-focus-primary) !important;
+      }
+
+      .cm-tooltip.cm-tooltip-autocomplete > ul > li:hover {
+        background-color: var(--container-bg-hover-1);
+      }
+      .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+        background-color: var(--container-bg-0);
+        color: var(--text-input-0);
+      }
+    }
+  }
+}

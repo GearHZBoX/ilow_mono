@@ -1,0 +1,86 @@
+@use '/src/styles/abstracts/mixins' as m;
+
+.items-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.props-panel {
+  padding: 5px 0px;
+
+  :global {
+    .MuiSelect-select {
+      padding-left: 6px;
+    }
+  }
+}
+
+.props-panel-item {
+  display: flex;
+  flex-wrap: nowrap;
+  column-gap: 5px;
+  margin-bottom: 20px;
+  /* height: 40px; */
+  align-items: center;
+  position: relative;
+}
+
+.props-panel-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 60px;
+  /* align-self: flex-start; */
+  font-family:
+    'General Sans',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif,
+    'Apple Color Emoji',
+    'Segoe UI Emoji',
+    'Segoe UI Symbol';
+}
+
+.props-panel-item-widget {
+  flex: 1 1;
+}
+
+.event-list {
+  border: 1px solid #dfdfdf;
+  margin-bottom: 10px;
+}
+
+.event-list-empty {
+  padding: 5px 10px;
+  cursor: default;
+}
+
+.panel-section {
+  border-bottom: 1px solid var(--border-1);
+  padding: 0px 10px;
+}
+
+.panel-section-title {
+  margin: 5px 0;
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+
+.action-config-panel {
+  width: 220px;
+  padding-top: 5px;
+
+  @include m.mui-adpation;
+}
+
+.panel-section-title-add {
+  position: absolute;
+  right: 0;
+  font-size: 14px;
+  cursor: pointer;
+}

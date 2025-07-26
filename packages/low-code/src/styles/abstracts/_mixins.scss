@@ -1,0 +1,24 @@
+@mixin mui-adpation {
+  :global {
+    .MuiSelect-select {
+      padding-left: 6px;
+      font-size: 11px;
+      box-sizing: border-box;
+
+      .MuiMenuItem-root {
+        font-size: 12px !important;
+      }
+    }
+
+    .MuiFormLabel-root {
+      font-size: 11px;
+    }
+
+    .MuiInputBase-root {
+      font-size: 11px;
+    }
+    .MuiInputBase-input {
+      padding: 8.5px 10px;
+    }
+  }
+}

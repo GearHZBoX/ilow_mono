@@ -1,0 +1,23 @@
+.low-code-container {
+  display: flex;
+  height: calc(100vh - var(--editor-header));
+
+  /* --text-1: #000;
+  --text-2: #555555; */
+}
+
+body {
+  padding: 0;
+  margin: 0;
+}
+
+.previewer-canvas-container {
+}
+
+.left-side-tool-container {
+  /* flex: 0; */
+  overflow: auto;
+  flex: 0 0 235px;
+  padding-bottom: 20px;
+  height: 100%;
+}

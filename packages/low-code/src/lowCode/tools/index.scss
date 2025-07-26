@@ -1,0 +1,20 @@
+@use '/src/styles/abstracts/mixins' as m;
+
+.platform-setting {
+  @include m.mui-adpation;
+}
+
+.saving {
+  will-change: transform;
+  animation: saving-loading 1s linear infinite;
+}
+
+@keyframes saving-loading {
+  0% {
+    transform: rotateZ(0);
+  }
+
+  100% {
+    transform: rotateZ(-360deg);
+  }
+}

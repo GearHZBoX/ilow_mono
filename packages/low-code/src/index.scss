@@ -1,0 +1,103 @@
+:root {
+  --editor-header: 48px;
+}
+
+:root,
+:root[data-theme='light'] {
+  --primary-color: rgb(25, 118, 210);
+  --bg-0: #fff;
+  --canvas-gridline: #ccc;
+  --container-bg-0: rgba(25, 118, 210, 0.87);
+  --container-bg-1: #1976d2;
+  --container-bg-2: #fff;
+  --container-bg-3: #f6f6f6;
+  --container-bg-4: #efefef;
+  --container-bg-5: #efefef;
+  --container-bg-hover-1: rgba(25, 118, 210, 0.2);
+  --border-1: rgba(0, 0, 0, 0.23);
+  --border-2: #e0e0e0;
+  --border-3: rgba(0, 0, 0, 0.12);
+  --border-focus-primary: #1976d2;
+  --border-hover-1: rgba(0, 0, 0, 0.87);
+  --cursor-1: #000000;
+  --text-input-0: #ffffff;
+  --text-input-1: #000000;
+  --text-input-2: rgba(0, 0, 0, 0.85);
+  --text-logo-0: #ffffff;
+  --text-logo-1: #121212;
+  --loading-mask: rgba(0, 0, 0, 0.05);
+  --success-0: #2e7d32;
+  --disabled-0: rgba(0, 0, 0, 0.38);
+  --list-item-actived-0: rgba(25, 118, 210, 0.2);
+}
+
+:root[data-theme='dark'] {
+  --primary-color: #1976d2;
+  --bg-0: #121212;
+  --canvas-gridline: #555555;
+  --container-bg-0: rgba(25, 118, 210, 0.87);
+  --container-bg-1: #222222;
+  --container-bg-2: #323232;
+  --container-bg-3: #090909;
+  --container-bg-4: #535353;
+  --container-bg-5: #323232;
+  --container-bg-hover-1: rgba(25, 118, 210, 0.2);
+  --border-1: rgba(255, 255, 255, 0.23);
+  --border-2: #101010;
+  --border-3: rgba(255, 255, 255, 0.12);
+  --border-focus-primary: #90caf9;
+  --border-hover-1: #ffffff;
+  --cursor-1: #ffffff;
+  --text-input-0: #ffffff;
+  --text-input-1: #ffffff;
+  --text-input-2: rgba(255, 255, 255, 0.85);
+  --text-logo-0: #ffffff;
+  --text-logo-1: #ffffff;
+  --loading-mask: rgba(255, 255, 255, 0.05);
+  --success-0: #66bb6a;
+  --disabled-0: rgba(255, 255, 255, 0.5);
+  --list-item-actived-0: rgba(25, 118, 210, 0.2);
+}
+
+.root {
+  min-width: 100vh;
+}
+
+html {
+  font-size: calc(10px + 0.390625vw);
+}
+
+/* 设置最大最小限制 */
+@media screen and (min-width: 1920px) {
+  html {
+    font-size: 24px;
+  }
+}
+
+@media screen and (max-width: 375px) {
+  html {
+    font-size: 16px;
+  }
+}
+
+.app {
+  cursor: default;
+  min-height: 100vh;
+}
+
+@keyframes rotate-logo {
+  0% {
+    transform: rotateY(0);
+  }
+  50% {
+    transform: rotateY(180deg);
+  }
+  100% {
+    transform: rotateY(360deg);
+  }
+}
+
+.logo {
+  transform-style: preserve-3d;
+  animation: rotate-logo 5s 0.5s infinite;
+}

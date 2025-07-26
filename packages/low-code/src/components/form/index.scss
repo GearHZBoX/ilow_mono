@@ -1,0 +1,4 @@
+@use '/src/styles/abstracts/mixins' as m;
+.form {
+  @include m.mui-adpation;
+}

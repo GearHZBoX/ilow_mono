@@ -1,0 +1,41 @@
+.component-container-inner {
+  /* padding: 10px; */
+}
+
+.component-container {
+  /* min-width: 0;
+  min-height: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;   
+  hyphens: auto;              */
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.component-container-flex {
+  flex: 1;
+  min-height: 0;
+}
+
+.component-drag-anchor {
+  height: 100%;
+}
+
+.component-drop-anchor {
+  height: 100%;
+}
+
+.component-wrapper {
+  height: 100%;
+}
+
+.component-wrapper-innner {
+  /* padding: 6px 5px; */
+  width: 100%;
+  height: 100%;
+  /* display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column; */
+}
