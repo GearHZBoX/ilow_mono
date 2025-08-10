@@ -4,10 +4,10 @@ import {
   LinearProgress,
   Typography,
 } from '@mui/material';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Suspense } from 'react';
 import { lazy } from 'react';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Logo from './assets/images/ilowent.svg';
 import styles from './index.scss';
@@ -40,18 +40,52 @@ export const LazyComponent: FC<IProps> = ({
   const [loading, setLoading] = useState(true);
   const [progress, setProgress] = useState(0);
 
+  // 使用useRef保存组件实例，避免重复创建
+  const componentRef = useRef<any>(null);
+
+  // 使用useRef保存定时器句柄，避免内存泄漏
+  const timeoutHandleRef = useRef<any>(null);
+
+  // 组件卸载时清理定时器
+  useEffect(() => {
+    return () => {
+      if (timeoutHandleRef.current) {
+        clearTimeout(timeoutHandleRef.current);
+      }
+    };
+  }, []);
+
+  // 使用useMemo创建组件，但在热更新时允许重新创建
   const Component = useMemo(() => {
-    if (cache.has(asyncImport)) {
-      setLoading(false);
-      setProgress(100);
-      return cache.get(asyncImport).default;
+    // 在开发环境中，如果启用了热更新，不使用缓存
+    if (process.env.NODE_ENV === 'development' && module.hot) {
+      // 清除之前的缓存
+      cache.delete(asyncImport);
+      componentRef.current = null;
+    } else {
+      // 如果已经创建过组件，直接返回
+      if (componentRef.current) {
+        return componentRef.current;
+      }
+
+      // 如果缓存中已有该组件，直接使用缓存
+      if (cache.has(asyncImport)) {
+        setLoading(false);
+        setProgress(100);
+        componentRef.current = lazy(() =>
+          Promise.resolve(cache.get(asyncImport)),
+        );
+        return componentRef.current;
+      }
     }
+
     const time1 = performance.now();
-    let timeoutHandle: any = 0;
+
+    // 进度条增长函数
     const inc = () => {
       setProgress((prev) => {
         if (prev >= 99.5) {
-          clearTimeout(timeoutHandle);
+          clearTimeout(timeoutHandleRef.current);
           return prev;
         }
         if (prev < 50) {
@@ -62,40 +96,54 @@ export const LazyComponent: FC<IProps> = ({
         }
         return Math.min(prev + Math.random() * 0.5, 99.5);
       });
-      timeoutHandle = setTimeout(inc, 100);
+      timeoutHandleRef.current = setTimeout(inc, 100);
     };
+
     if (showCircurlarProgress) {
       inc();
     }
-    return lazy(() =>
-      asyncImport()
+
+    // 创建懒加载组件
+    componentRef.current = lazy(() => {
+      // 使用单例模式确保只加载一次
+      const importPromise = asyncImport()
         .then((res) => {
           const time2 = performance.now();
           const cost = time2 - time1;
           cache.set(asyncImport, res);
           console.log(
-            `load aysnc component ${res.default?.name || 'unknown'} cost`,
+            `加载异步组件 ${res.default?.name || '未知组件'} 耗时`,
             cost.toFixed(2),
             'ms',
           );
-          clearTimeout(timeoutHandle);
+          clearTimeout(timeoutHandleRef.current);
           setProgress(100);
-          if (progress < 99.5) {
-            // 预留动画播放事件
+
+          // 使用闭包捕获当前的progress值，而不是依赖于外部的progress状态
+          const currentProgress = progress;
+          if (currentProgress < 99.5) {
+            // 预留动画播放时间
             return new Promise((resolve) => {
               setTimeout(() => resolve(res), 300);
             });
           }
           return res;
         })
-        .catch(() => {
-          clearTimeout(timeoutHandle);
+        .catch((error) => {
+          console.error('组件加载失败:', error);
+          clearTimeout(timeoutHandleRef.current);
+          throw error; // 重新抛出错误，让Suspense的fallback能够捕获
         })
         .finally(() => {
           setLoading(false);
-        }),
-    );
-  }, [asyncImport]);
+        });
+
+      return importPromise;
+    });
+
+    return componentRef.current;
+    // 移除asyncImport依赖，避免重新创建组件
+  }, []);
 
   return (
     <>
@@ -159,7 +207,20 @@ export const LazyComponent: FC<IProps> = ({
                 document.getElementById('root')!
             : document.getElementById('root')!,
         )}
-      <Suspense>
+      <Suspense
+        fallback={
+          showLoadingPage ? null : (
+            <Box
+              display="flex"
+              justifyContent="center"
+              alignItems="center"
+              minHeight="200px"
+            >
+              {showCircurlarProgress ? <CircularProgress size={24} /> : null}
+            </Box>
+          )
+        }
+      >
         <Component {...propsForLazy} />
       </Suspense>
     </>

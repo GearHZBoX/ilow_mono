@@ -48,6 +48,19 @@ export const routes: (RouteObject & EnhancedRouteObject)[] = [
         ),
       },
       {
+        path: 'sfu',
+        id: 'sfu',
+        Component: withLazy(
+          {
+            asyncImport: () => import('../pages/rtc/sfu'),
+            showLoadingPage: true,
+            showLogo: false,
+            preserveUserLayout: true,
+          },
+          'sfu',
+        ),
+      },
+      {
         path: 'webgl',
         id: 'webgl',
         Component: withLazy(

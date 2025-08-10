@@ -2,16 +2,16 @@ const HtmlWebpackPlugin = require('html-webpack-plugin');
 const webpack = require('webpack');
 const BundleAnalyzerPlugin =
   require('webpack-bundle-analyzer').BundleAnalyzerPlugin;
-const HotReloadPlugin = require('@pmmmwh/react-refresh-webpack-plugin');
+const ReactRefreshWebpackPlugin = require('@pmmmwh/react-refresh-webpack-plugin');
 
-const { NODE_ENV } = process.env;
+const { NODE_ENV, EMIT_ANALYZE } = process.env;
 
 const isDev = NODE_ENV === 'development';
 
 module.exports = {
   entry: './src/index.js',
   target: 'web',
-  mode: NODE_ENV === 'development' ? 'development' : 'production',
+  mode: isDev ? 'development' : 'production',
   plugins: [
     new HtmlWebpackPlugin({
       template: 'src/index.html',
@@ -23,30 +23,35 @@ module.exports = {
     }),
     new BundleAnalyzerPlugin({
       analyzerMode: false,
-      generateStatsFile: isDev ? false : true,
+      generateStatsFile: Boolean(EMIT_ANALYZE),
       statsFilename: 'stats.json',
       logLevel: 'info',
     }),
-    new HotReloadPlugin(),
+    new ReactRefreshWebpackPlugin(),
     new webpack.HotModuleReplacementPlugin(),
   ],
   devServer: {
-    port: 8080,
+    port: process.env.PORT || 8080,
     hot: true,
     open: true,
     liveReload: false,
     historyApiFallback: true,
     client: {
       progress: false,
-      overlay: false,
+      overlay: {
+        errors: true,
+        warnings: false,
+      },
+      logging: 'info',
     },
+    watchFiles: ['src/**/*'],
   },
   output: {
     library: 'hezx',
     libraryTarget: 'umd',
     publicPath: '/',
     clean: true,
-    filename: 'js/[name].[contenthash].js', // JS文件存放路径
+    filename: isDev ? 'js/[name].js' : 'js/[name].[contenthash].js', // JS文件存放路径
     assetModuleFilename: 'assets/[hash][ext][query]', // 静态资源默认路径
   },
   optimization: {
@@ -128,6 +133,9 @@ module.exports = {
                 '@babel/preset-react',
                 '@babel/preset-typescript',
               ],
+              plugins: [isDev && require.resolve('react-refresh/babel')].filter(
+                Boolean,
+              ),
             },
           },
         ],

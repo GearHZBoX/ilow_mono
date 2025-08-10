@@ -65,3 +65,16 @@ root.render(
     showLoadingPage: window.__MODE__ !== 'publish',
   }),
 );
+
+// 添加热更新支持
+if (module.hot) {
+  module.hot.accept('./App', () => {
+    console.log('App 模块热更新...');
+    root.render(
+      React.createElement(LazyComponent, {
+        asyncImport: () => import('./App'),
+        showLoadingPage: window.__MODE__ !== 'publish',
+      }),
+    );
+  });
+}

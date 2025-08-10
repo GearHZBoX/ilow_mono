@@ -1,157 +1,130 @@
 import ee from 'event-emitter';
 import { getMediaStream } from '../../utils/im';
+import {
+  SignalType,
+  IReturn,
+  IWsMessage,
+  VerifiedIWsMessage,
+  PromiseMaybe,
+  preprocessWsResponse,
+  ClientEventType,
+  CommunicationType,
+  BaseFactoryOptions,
+  WsFactoryOptions,
+  CustomFactoryOptions,
+  FactoryOptions,
+  IRtcConnectionInterface,
+  IRtcClientInterface,
+} from '../../types/rtc';
 
-enum SignalType {
-  Candidate = 'candidate',
-  Register = 'register',
-  Unregister = 'unregister',
-  Establish = 'establish',
-  Establishing = 'establishing',
-  Response = 'response',
-}
-
-interface IReturn<T = any> {
-  success: boolean;
-  data?: T;
-  error?: string;
-}
-
-interface IData<T = any> {
-  target?: string;
-  source?: string;
-  payload?: T;
-}
-
-interface IWsMessage<T = IData> {
-  signal: SignalType;
-  single?: boolean;
-  mid?: string;
-  data?: T;
-}
-
-type VerifiedIWsMessage = IWsMessage<Required<IData>>;
-
-type PromiseMaybe<T> = T | Promise<T>;
-
-async function preprocessWsResponse(data: any) {
-  if (data instanceof Blob) {
-    return JSON.parse(await data.text());
-  }
-  return JSON.parse(data);
-}
-
-class IRtcConnection {
-  // 推送端
-  localPC: RTCPeerConnection;
-  // 接收端
-  remotePC: RTCPeerConnection;
+class IRtcConnection implements IRtcConnectionInterface {
+  // 单个 RTCPeerConnection 实例用于双向通信
+  pc: RTCPeerConnection;
   // 本地流
   localStream: MediaStream;
   iceServers: RTCIceServer[];
   target: string;
+  // 是否为发起方
+  isInitiator: boolean = false;
 
-  localCandidates: RTCIceCandidate[] = [];
-  remoteCandidates: RTCIceCandidate[] = [];
+  candidates: RTCIceCandidate[] = [];
 
   // ICE candidate 收集完成的 Promise
-  localCandidatesPromise: Promise<void>;
-  remoteCandidatesPromise: Promise<void>;
-  private resolveLocalCandidates!: () => void;
-  private resolveRemoteCandidates!: () => void;
+  candidatesPromise: Promise<void>;
+  private resolveCandidates!: () => void;
+  private makingOffer: boolean = false;
 
   emitter = ee();
-  // 发起端才会有 offer
+  // 会话描述
   offer?: RTCSessionDescriptionInit;
-  // 接收端才会有 answer
   answer?: RTCSessionDescriptionInit;
 
   bind(localStream: MediaStream) {
     this.localStream = localStream.clone();
     // 初始化 Promise
-    this.localCandidatesPromise = new Promise((resolve) => {
-      this.resolveLocalCandidates = resolve;
-    });
-    this.remoteCandidatesPromise = new Promise((resolve) => {
-      this.resolveRemoteCandidates = resolve;
+    this.candidatesPromise = new Promise((resolve) => {
+      this.resolveCandidates = resolve;
     });
     return this;
   }
 
   init(iceServers: RTCIceServer[]) {
     this.iceServers = iceServers;
-
-    this.initLocal();
-    this.initRemote();
+    this.initPeerConnection();
   }
 
-  initLocal() {
-    this.localPC = new RTCPeerConnection({
+  initPeerConnection() {
+    this.pc = new RTCPeerConnection({
       iceServers: this.iceServers,
     });
+
+    // 添加本地媒体流轨道
     this.localStream.getTracks().forEach((track) => {
       console.log(track.kind, track.readyState);
-      this.localPC.addTrack(track, this.localStream);
+      this.pc.addTrack(track, this.localStream);
     });
 
     let timerFlag = false;
     let timer: any;
-    this.localPC.onicecandidate = (event) => {
+    this.pc.onicecandidate = (event) => {
       if (event.candidate) {
-        this.emitter.emit('localCandidate', event.candidate);
-        this.localCandidates.push(event.candidate);
+        this.emitter.emit('candidate', event.candidate);
+        this.candidates.push(event.candidate);
         if (!timerFlag) {
           timerFlag = true;
           timer = setTimeout(() => {
             // 收集首个候选3秒等待最多三秒，后续的候选通过 candidate 信令发送
-            console.log('local candidate get timeout', this.localCandidates);
-            this.resolveLocalCandidates();
+            console.log('candidate get timeout', this.candidates);
+            this.resolveCandidates();
           }, 3000);
         }
       } else {
-        console.log('local candidate done');
-        this.resolveLocalCandidates();
+        console.log('candidate collection done');
+        this.resolveCandidates();
         clearTimeout(timer);
       }
     };
-    this.localPC.oniceconnectionstatechange = (event) => {
-      console.log('local connection state change', event);
-    };
 
-    this.localPC.onicegatheringstatechange = (event) => {
-      console.log('local gathering state change', event);
-    };
-  }
-
-  initRemote() {
-    this.remotePC = new RTCPeerConnection({
-      iceServers: this.iceServers,
-    });
-    this.remotePC.onicecandidate = (event) => {
-      if (event.candidate) {
-        this.emitter.emit('remoteCandidate', event.candidate);
-        this.remoteCandidates.push(event.candidate);
-      } else {
-        console.log('remote candidate done');
-        this.resolveRemoteCandidates();
+    this.pc.oniceconnectionstatechange = (event) => {
+      console.log('connection state change', this.pc.iceConnectionState);
+      if (this.pc.iceConnectionState === 'failed') {
+        console.log('restartIce form ice connection failed');
+        this.pc.restartIce();
       }
     };
 
-    // this.remotePC.addEventListener('track', (event) => {
-    //   console.log('remote track', event);
-    //   this.emitter.emit('remoteTrack', event.streams[0]);
-    // });
+    this.pc.onicegatheringstatechange = (event) => {
+      console.log('gathering state change', this.pc.iceGatheringState);
+    };
   }
 
-  async createOffer() {
-    const offer = await this.localPC.createOffer();
-    await this.localPC.setLocalDescription(offer);
+  async createOffer(cb: any) {
+    return new Promise((resolve, reject) => {
+      this.pc.onnegotiationneeded = async (event) => {
+        console.log('onnegotiationneeded', event);
+        try {
+          this.makingOffer = true;
+          await this.pc.setLocalDescription();
+          resolve(this.pc.localDescription!);
+          cb(this.pc.localDescription);
+        } catch (err) {
+          console.error(err);
+          reject(err);
+        } finally {
+          this.makingOffer = false;
+        }
+      };
+    });
+    this.isInitiator = true;
+    const offer = await this.pc.createOffer();
+    await this.pc.setLocalDescription(offer);
     this.offer = offer;
     return offer;
   }
 
-  private async createAnswer() {
-    const answer = await this.remotePC.createAnswer();
-    await this.remotePC.setLocalDescription(answer);
+  async createAnswer() {
+    const answer = await this.pc.createAnswer();
+    await this.pc.setLocalDescription(answer);
     this.answer = answer;
     return answer;
   }
@@ -160,9 +133,9 @@ class IRtcConnection {
     answer: RTCSessionDescriptionInit,
     candidates: RTCIceCandidate[],
   ) {
-    await this.localPC.setRemoteDescription(answer);
+    await this.pc.setRemoteDescription(answer);
     candidates.forEach((candidate) => {
-      this.localPC.addIceCandidate(candidate);
+      this.pc.addIceCandidate(candidate);
     });
   }
 
@@ -170,18 +143,16 @@ class IRtcConnection {
     offer: RTCSessionDescriptionInit,
     candidates: RTCIceCandidate[],
   ) {
-    await this.remotePC.setRemoteDescription(offer);
+    await this.pc.setRemoteDescription(offer);
     candidates.forEach((candidate) => {
-      this.remotePC.addIceCandidate(candidate);
+      this.pc.addIceCandidate(candidate);
     });
     const answer = await this.createAnswer();
     return answer;
   }
 }
 
-type ClientEventType = 'stop';
-
-export class IRtcClient {
+export class IRtcClient implements IRtcClientInterface {
   connections: IRtcConnection[] = [];
   iceServers: RTCIceServer[];
   id: string;
@@ -218,6 +189,22 @@ export class IRtcClient {
       case SignalType.Establish:
         this.handleEstablishMessage(message);
         break;
+      case SignalType.ClientsList:
+        // 当收到客户端列表时，触发事件
+        if (data?.clients) {
+          this.emitter.emit('clientsList', data.clients);
+        }
+        break;
+      case SignalType.Close:
+        console.log('receive close message', message);
+        const conn = this.connections.find(
+          (conn) => conn.target === message.data?.source,
+        );
+        if (conn) {
+          this.closeConnection(conn, true);
+          this.emitter.emit('closeRemote', message.data);
+        }
+        break;
       default:
         console.error('Unknown signal', signal);
         break;
@@ -228,9 +215,16 @@ export class IRtcClient {
     this.connections.forEach((connection) => {
       this.closeConnection(connection);
     });
-    this.localStream.getTracks().forEach((track) => {
+    this.localStream?.getTracks().forEach((track) => {
       track.stop();
       this.localStream.removeTrack(track);
+    });
+    this.send({
+      signal: SignalType.Unregister,
+      single: true,
+      data: {
+        source: this.id,
+      },
     });
     // @ts-ignore
     this.localStream = null;
@@ -249,35 +243,36 @@ export class IRtcClient {
     if (!connection) {
       connection = await this.createConnection(this.localStream, target);
     }
-    // 等待 local peerConnection 的 ICE candidate 收集完成
-    const offer = await connection.createOffer();
-    await connection.localCandidatesPromise;
-    // 发起建连请求，服务端转发 offer 到目标客户端并回传目标客户端的 answer
-    console.log('send establish offer to', target);
-    const res = await this.send({
-      signal: SignalType.Establish,
-      mid: this.generateMessageId(),
-      data: {
-        target,
-        payload: {
-          offer,
-          candidates: connection.localCandidates,
+    // 等待 peerConnection 的 ICE candidate 收集完成
+    await connection.createOffer(async (offer) => {
+      await connection.candidatesPromise;
+      // 发起建连请求，服务端转发 offer 到目标客户端并回传目标客户端的 answer
+      console.log('send establish offer to', target);
+      const res = await this.send({
+        signal: SignalType.Establish,
+        mid: this.generateMessageId(),
+        data: {
+          target,
+          payload: {
+            offer,
+            candidates: connection.candidates,
+          },
         },
-      },
+      });
+      if (res?.success) {
+        console.log('succeed to establish with', target);
+        await connection.receiveAnswer(
+          res.data.payload.answer,
+          res.data.payload.candidates,
+        );
+      } else {
+        console.error('Failed to establish connection', target);
+      }
     });
-    if (res?.success) {
-      console.log('succeed to establish with', target);
-      await connection.receiveAnswer(
-        res.data.payload.answer,
-        res.data.payload.candidates,
-      );
-    } else {
-      console.error('Failed to establish connection', target);
-    }
   }
 
   /**
-   * 收到建连请求，接收 offer 并回复 answer 与 remote peerConnection 的 ICE candidate
+   * 收到建连请求，接收 offer 并回复 answer 与 ICE candidate
    * @param message
    * @returns
    */
@@ -288,7 +283,9 @@ export class IRtcClient {
       console.error('Local stream not found');
       return;
     }
-    let connection = this.connections.find((c) => c.target === source);
+    let connection = this.connections.find(
+      (c) => c.target === source,
+    ) as IRtcConnection;
     // 是否为主动发起的一方
     let isPositive = false;
     if (!connection) {
@@ -297,14 +294,14 @@ export class IRtcClient {
     } else {
       isPositive = true;
     }
-    // 接收 offer，
+    // 接收 offer
     const answer = await connection.receiveOffer(
       payload.offer,
       payload.candidates,
     );
-    // 等待 remote peerConnection 的 ICE candidate 收集完成
-    await connection.remoteCandidatesPromise;
-    // 回复服务端，服务端转发 answer 与 remote peerConnection 的 ICE candidate 到发起的客户端端
+    // 等待 peerConnection 的 ICE candidate 收集完成
+    await connection.candidatesPromise;
+    // 回复服务端，服务端转发 answer 与 ICE candidate 到发起的客户端端
     console.log('send establishing signal to server');
     await this.send({
       signal: SignalType.Establishing,
@@ -313,12 +310,12 @@ export class IRtcClient {
       data: {
         payload: {
           answer,
-          candidates: connection.remoteCandidates,
+          candidates: connection.candidates,
         },
       },
     });
     if (!isPositive) {
-      // 连接本机 localPC 与 远端 remotePC
+      // 如果不是主动发起方，则建立连接
       await this.establish(source, connection);
     }
   }
@@ -350,11 +347,33 @@ export class IRtcClient {
   }
 
   /**
-   * 创建连接对象，会绑定流对象并初始化 localPeerConnection
+   * Get all available clients from the server
+   * @returns Promise with array of client IDs
+   */
+  async getAvailableClients(): Promise<string[]> {
+    const res = await this.send({
+      signal: SignalType.GetClients,
+      mid: this.generateMessageId(),
+      data: {
+        source: this.id,
+      },
+    });
+
+    if (res?.success && res.data?.clients) {
+      return res.data.clients;
+    }
+    return [];
+  }
+
+  /**
+   * 创建连接对象，会绑定流对象并初始化 peerConnection
    * @param localStream
    * @returns
    */
-  async createConnection(localStream: MediaStream, target: string) {
+  async createConnection(
+    localStream: MediaStream,
+    target: string,
+  ): Promise<IRtcConnection> {
     const connection = new IRtcConnection();
     connection.bind(localStream);
     connection.target = target;
@@ -365,7 +384,7 @@ export class IRtcClient {
     let videoCreatePromise = new Promise<any>((resolve) => {
       videoCreateResolve = resolve;
     });
-    connection.remotePC.ontrack = async (event) => {
+    connection.pc.ontrack = async (event) => {
       let video = this.getVideoElement(target);
       if (!video && !elementExists) {
         elementExists = true;
@@ -384,19 +403,24 @@ export class IRtcClient {
     return connection;
   }
 
-  closeConnection(connection: IRtcConnection) {
-    connection.localPC.close();
-    connection.remotePC.close();
-    connection.localPC.getSenders().forEach((sender) => {
+  closeConnection(connection: IRtcConnection, passive = false) {
+    // 主动断开方才发送关闭消息
+    if (!passive) {
+      this.send({
+        signal: SignalType.Close,
+        single: true,
+        data: {
+          target: connection.target,
+          source: this.id,
+        },
+      });
+    }
+    connection.pc.close();
+    connection.pc.getSenders().forEach((sender) => {
       if (sender.track) sender.track.stop();
     });
-    connection.remotePC.getSenders().forEach((sender) => {
-      if (sender.track) sender.track.stop();
-    });
-    connection.localPC.onicecandidate = null;
-    connection.localPC.ontrack = null;
-    connection.remotePC.onicecandidate = null;
-    connection.remotePC.ontrack = null;
+    connection.pc.onicecandidate = null;
+    connection.pc.ontrack = null;
     this.connections = this.connections.filter((c) => c !== connection);
   }
 
@@ -413,31 +437,7 @@ export class IRtcClient {
   }
 }
 
-enum CommunicationType {
-  websocket = 'websocket',
-  custom = 'custom',
-}
-
-interface BaseFactoryOptions {
-  iceServers: RTCIceServer[];
-  getVideoElement: (target: string) => HTMLVideoElement;
-  addVideoElement: (
-    target: string,
-  ) => HTMLVideoElement | Promise<HTMLVideoElement>;
-  getSelfPlayer: () => HTMLVideoElement;
-}
-
-interface WsFactoryOptions extends BaseFactoryOptions {
-  communicationType: keyof typeof CommunicationType;
-  ws?: WebSocket;
-  url: string;
-}
-
-interface CustomFactoryOptions extends BaseFactoryOptions {
-  communicationType: CommunicationType.custom;
-}
-
-type FactoryOptions = WsFactoryOptions | CustomFactoryOptions;
+// 使用从 rtc.ts 导入的类型定义
 
 export class IRtcClientFactory {
   static async create(options: FactoryOptions) {
@@ -465,7 +465,7 @@ export class IRtcClientFactory {
     }
     if (!ws) {
       if (!IRtcClientFactory.ws) {
-        IRtcClientFactory.ws = new WebSocket(url);
+        IRtcClientFactory.ws = new WebSocket(url!);
       }
       ws = IRtcClientFactory.ws;
     }
@@ -526,9 +526,21 @@ export class IRtcClientFactory {
 
     client.register();
 
+    const heartbeatInterval = setInterval(() => {
+      client.send({
+        single: true,
+        signal: SignalType.Heartbeat,
+      });
+    }, 25000);
+
+    ws.addEventListener('close', () => {
+      clearInterval(heartbeatInterval);
+    });
+
     // 关闭本地播放器
     client.once('stop', () => {
       localPlayer.srcObject = null;
+      ws.close();
     });
 
     ws.onopen = () => {

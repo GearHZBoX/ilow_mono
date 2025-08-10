@@ -11,6 +11,9 @@ enum SignalType {
   Establishing = "establishing",
   Response = "response",
   Heartbeat = "heartbeat",
+  GetClients = "getClients",
+  ClientsList = "clientsList",
+  Close = "close",
 }
 
 interface IReturn<T = any> {
@@ -51,7 +54,7 @@ export class SignalServer {
   constructor({ port }: { port: number }) {
     this.wss = new WebSocket.Server({ port });
     const monitor = setInterval(() => {
-      console.log("active clients", Object.keys(this.clients).join(" "));
+      // console.log("active clients", Object.keys(this.clients).join(" "));
     }, 3000);
     this.wss.on("listening", () => {
       console.log("SignalServer listening on port", port);
@@ -78,13 +81,36 @@ export class SignalServer {
       case SignalType.Heartbeat:
         this.handleHeartbeat(msg);
         break;
+      case SignalType.GetClients:
+        this.handleGetClients(ws, msg);
+        break;
       case SignalType.Establish:
       case SignalType.Message:
+      case SignalType.Close:
         this.relayMessage(msg);
         break;
       default:
         console.log("unknown signal", signal);
         break;
+    }
+  }
+
+  private handleGetClients(ws: WebSocket, msg: IWsMessage) {
+    const { source } = msg.data;
+    if (source) {
+      const clientsList = Object.keys(this.clients).filter(
+        (id) => id !== source
+      );
+      ws.send(
+        JSON.stringify({
+          mid: msg.mid,
+          signal: SignalType.ClientsList,
+          data: {
+            clients: clientsList,
+            target: "*",
+          },
+        })
+      );
     }
   }
 

@@ -1,5 +1,6 @@
 import WebSocket from "ws";
 import { WsMsgType } from "../constant";
+import SfuServer from "./sfuServer";
 
 interface RoomClient {
   deviceId: string;
@@ -14,6 +15,9 @@ interface RoomInfo {
   host: RoomClient;
   clients: RoomClient[];
 }
+
+// 导出SFU服务器实例
+export let sfuServer: SfuServer | null = null;
 
 export function initRtcServer(port: number = 4000) {
   const wss = new WebSocket.Server({ port });
@@ -191,4 +195,16 @@ export function initRtcServer(port: number = 4000) {
   wss.on("close", () => {});
 
   return wss;
+}
+
+// 初始化SFU服务器
+export function initSfuServer(port: number = 4002) {
+  try {
+    sfuServer = new SfuServer(port);
+    console.log(`SFU服务器已在端口 ${port} 上启动`);
+    return sfuServer;
+  } catch (error) {
+    console.error("初始化SFU服务器失败:", error);
+    return null;
+  }
 }

@@ -13,7 +13,7 @@ import fastifyCookie from "@fastify/cookie";
 import User from "./mongo/models/user.model";
 import { hashPassword, verifyPassword } from "./utils/pwd";
 import { isDev } from "./utils/misc";
-import { initRtcServer } from "./rtc";
+import { initRtcServer, initSfuServer } from "./rtc";
 import SignalServer from "./rtc/signalServer";
 
 export const fastify = Fastify({
@@ -231,6 +231,8 @@ async function launchServer() {
   ) {
     try {
       initRtcServer();
+      // 使用端口4002初始化SFU服务器，因为4001已被SignalServer使用
+      initSfuServer(4002);
       const signalServer = new SignalServer({ port: 4001 });
     } catch (e) {
       console.error(e);
