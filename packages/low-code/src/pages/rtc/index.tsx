@@ -7,6 +7,7 @@ import {
   Container,
   Divider,
   Grid,
+  IconButton,
   List,
   ListItem,
   ListItemButton,
@@ -21,11 +22,15 @@ import VideocamIcon from '@mui/icons-material/Videocam';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import CloseIcon from '@mui/icons-material/Close';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import BlurOnIcon from '@mui/icons-material/BlurOn';
+import BlurOffIcon from '@mui/icons-material/BlurOff';
+import SettingsIcon from '@mui/icons-material/Settings';
 import React, { useRef } from 'react';
 import { useEffect } from 'react';
 import { useState } from 'react';
 import { informError, informSuccess, informWarning } from '../../utils/inform';
 import IRtcClientFactory, { IRtcClient } from './RtcClient';
+import { VideoStreamProcessor } from './BackgroundBlur';
 
 const Rtc = () => {
   const theme = useTheme();
@@ -39,6 +44,8 @@ const Rtc = () => {
   const [availableClients, setAvailableClients] = useState<string[]>([]);
   const [isLoadingClients, setIsLoadingClients] = useState(false);
   const pollingClientsIntervalRef = useRef<any>(0);
+  const [isBlurEnabled, setIsBlurEnabled] = useState(false);
+  const [blurAmount, setBlurAmount] = useState(50);
 
   useEffect(() => {
     if (!flagRef.current) {
@@ -106,6 +113,10 @@ const Rtc = () => {
 
     return () => {
       console.log('stop');
+      // 清理背景虚化资源
+      if (clientRef.current?.getVideoProcessor()) {
+        clientRef.current.getVideoProcessor()?.stop();
+      }
       clientRef.current?.stop();
     };
   }, []);
@@ -205,6 +216,36 @@ const Rtc = () => {
     } catch (error) {
       console.error('断开连接失败:', error);
       informError('断开连接失败，请重试');
+    }
+  };
+
+  // 切换背景虚化
+  const toggleBlur = async () => {
+    const newBlurState = !isBlurEnabled;
+    setIsBlurEnabled(newBlurState);
+
+    try {
+      if (clientRef.current) {
+        if (newBlurState) {
+          await clientRef.current.enableBackgroundBlur();
+        } else {
+          await clientRef.current.disableBackgroundBlur();
+        }
+      }
+      informSuccess(newBlurState ? '背景虚化已开启' : '背景虚化已关闭');
+    } catch (error) {
+      console.error('切换背景虚化失败:', error);
+      informError('背景虚化功能暂时不可用');
+      setIsBlurEnabled(!newBlurState); // 恢复状态
+    }
+  };
+
+  // 调整虚化程度
+  const handleBlurAmountChange = (event: any) => {
+    const newAmount = parseInt(event.target.value);
+    setBlurAmount(newAmount);
+    if (clientRef.current) {
+      clientRef.current.setBlurAmount(newAmount);
     }
   };
 
@@ -364,13 +405,50 @@ const Rtc = () => {
         </Grid>
 
         <Box sx={{ mb: 2 }}>
-          <Typography
-            variant="h6"
-            gutterBottom
-            sx={{ fontWeight: 'medium', color: 'text.secondary' }}
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              mb: 2,
+            }}
           >
-            视频区域
-          </Typography>
+            <Typography
+              variant="h6"
+              sx={{ fontWeight: 'medium', color: 'text.secondary' }}
+            >
+              视频区域
+            </Typography>
+            {/* {isBlurEnabled && (
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 2,
+                  minWidth: 200,
+                }}
+              >
+                <Typography variant="caption" color="text.secondary">
+                  虚化程度:
+                </Typography>
+                <TextField
+                  type="range"
+                  size="small"
+                  value={blurAmount}
+                  onChange={handleBlurAmountChange}
+                  inputProps={{
+                    min: 1,
+                    max: 30,
+                    step: 1,
+                  }}
+                  sx={{ width: 100 }}
+                />
+                <Typography variant="caption" color="text.secondary">
+                  {blurAmount}px
+                </Typography>
+              </Box>
+            )} */}
+          </Box>
           <Grid container spacing={2}>
             <Grid item xs={12} md={4}>
               <Paper
@@ -401,11 +479,30 @@ const Rtc = () => {
                     p: 1,
                     bgcolor: 'rgba(0,0,0,0.5)',
                     color: 'white',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
                   }}
                 >
                   <Typography variant="caption" sx={{ fontWeight: 'medium' }}>
                     您的视频
                   </Typography>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <IconButton
+                      size="small"
+                      color={isBlurEnabled ? 'primary' : 'secondary'}
+                      onClick={toggleBlur}
+                      sx={{
+                        minWidth: 'auto',
+                        px: 1,
+                        py: 0.5,
+                        fontSize: '0.7rem',
+                        textTransform: 'none',
+                      }}
+                    >
+                      {isBlurEnabled ? <BlurOnIcon /> : <BlurOffIcon />}
+                    </IconButton>
+                  </Box>
                 </Box>
               </Paper>
             </Grid>

@@ -43,6 +43,9 @@ const Sfu = () => {
   const [remoteStreams, setRemoteStreams] = useState<Map<string, MediaStream>>(
     new Map(),
   );
+  const [remoteAudioStreams, setRemoteAudioStreams] = useState<
+    Map<string, MediaStream>
+  >(new Map());
   const [isJoined, setIsJoined] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -203,7 +206,6 @@ const Sfu = () => {
     sendMessage({ type: SignalType.GetRouterRtpCapabilities });
   };
 
-  // 处理路由器 RTP 能力响应
   const handleRouterRtpCapabilities = async (message: any) => {
     try {
       console.log('加载 mediasoup 设备...');
@@ -527,8 +529,8 @@ const Sfu = () => {
       // 创建媒体流（无论是视频还是音频）
       const stream = new MediaStream([consumer.track]);
 
-      // 如果是视频，更新远程流状态
       if (kind === 'video') {
+        // 处理视频流
         setRemoteStreams((prev) => {
           const newStreams = new Map(prev);
           newStreams.set(producerId, stream);
@@ -537,6 +539,34 @@ const Sfu = () => {
 
         console.log(
           `添加远程视频流，生产者ID: ${producerId}, 客户端ID: ${producerClientId}`,
+        );
+      } else if (kind === 'audio') {
+        // 处理音频流
+        setRemoteAudioStreams((prev) => {
+          const newStreams = new Map(prev);
+          newStreams.set(producerId, stream);
+          return newStreams;
+        });
+
+        // 创建隐藏的音频元素来播放音频
+        const audioElement = document.createElement('audio');
+        audioElement.srcObject = stream;
+        audioElement.autoplay = true;
+        audioElement.playsInline = true;
+        audioElement.volume = 1.0;
+        audioElement.setAttribute('data-producer-id', producerId);
+
+        // 将音频元素添加到DOM中（隐藏）
+        audioElement.style.display = 'none';
+        document.body.appendChild(audioElement);
+
+        // 播放音频
+        audioElement.play().catch((e) => {
+          console.error('播放远程音频失败:', e);
+        });
+
+        console.log(
+          `添加远程音频流，生产者ID: ${producerId}, 客户端ID: ${producerClientId}`,
         );
       }
 
@@ -560,11 +590,26 @@ const Sfu = () => {
       consumersRef.current.delete(producerId);
     }
 
-    // 移除远程流
+    // 移除远程视频流
     setRemoteStreams((prev) => {
       const newStreams = new Map(prev);
       newStreams.delete(producerId);
       return newStreams;
+    });
+
+    // 移除远程音频流
+    setRemoteAudioStreams((prev) => {
+      const newStreams = new Map(prev);
+      newStreams.delete(producerId);
+      return newStreams;
+    });
+
+    // 查找并移除对应的音频元素
+    const audioElements = document.querySelectorAll(
+      'audio[data-producer-id="' + producerId + '"]',
+    );
+    audioElements.forEach((element) => {
+      element.remove();
     });
 
     console.log(`生产者 ${producerId} 已关闭`);
@@ -657,10 +702,19 @@ const Sfu = () => {
       localStreamRef.current = null;
     }
 
+    // 清理所有音频元素
+    const audioElements = document.querySelectorAll(
+      'audio[style*="display: none"]',
+    );
+    audioElements.forEach((element) => {
+      element.remove();
+    });
+
     // 重置状态
     setConnected(false);
     setClientId('');
     setRemoteStreams(new Map());
+    setRemoteAudioStreams(new Map());
     producingRef.current = false;
     deviceRef.current = null;
     setIsJoined(false);
@@ -798,7 +852,7 @@ const Sfu = () => {
                 <Typography variant="body2" gutterBottom>
                   连接状态: {connected ? '已连接' : '未连接'}
                 </Typography>
-                <Typography variant="body2" gutterBottom>
+                {/* <Typography variant="body2" gutterBottom>
                   客户端ID: {clientId || '未分配'}
                 </Typography>
                 <Typography variant="body2" gutterBottom>
@@ -807,12 +861,16 @@ const Sfu = () => {
                 <Typography variant="body2" gutterBottom>
                   消费者数量: {consumersRef.current.size}
                 </Typography>
+                <Typography variant="body2" gutterBottom>
+                  远程音频流: {remoteAudioStreams.size}
+                </Typography> */}
               </Box>
             </Grid>
 
             <Grid item xs={12} md={6}>
               <Typography variant="h6" gutterBottom>
-                远程视频 ({remoteStreams.size})
+                远程视频 ({remoteStreams.size}) | 远程音频 (
+                {remoteAudioStreams.size})
               </Typography>
               <Box
                 sx={{

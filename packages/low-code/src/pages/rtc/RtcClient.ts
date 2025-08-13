@@ -1,5 +1,6 @@
 import ee from 'event-emitter';
 import { getMediaStream } from '../../utils/im';
+import { VideoStreamProcessor } from './BackgroundBlur';
 import {
   SignalType,
   IReturn,
@@ -16,6 +17,7 @@ import {
   IRtcConnectionInterface,
   IRtcClientInterface,
 } from '../../types/rtc';
+import * as sdpTransform from 'sdp-transform';
 
 class IRtcConnection implements IRtcConnectionInterface {
   // 单个 RTCPeerConnection 实例用于双向通信
@@ -101,10 +103,54 @@ class IRtcConnection implements IRtcConnectionInterface {
   async createOffer(cb: any) {
     return new Promise((resolve, reject) => {
       this.pc.onnegotiationneeded = async (event) => {
-        console.log('onnegotiationneeded', event);
         try {
           this.makingOffer = true;
-          await this.pc.setLocalDescription();
+          const offer = await this.pc.createOffer();
+          const sdpObject = sdpTransform.parse(offer.sdp!);
+
+          // 调整编码 仅保留 VP8 和 H264 编码
+          /**
+           * 96: VP8
+           * 103: H264
+           * 97: rtx
+           * 45: av1
+           * 98: vp9
+           * 49: H265
+           * 123: red
+           * 125: ulpfec
+           */
+          const supportedCodecs = [96, 103];
+          sdpObject.media.forEach((media) => {
+            if (media.type === 'video') {
+              // 1. 过滤 rtp 和 fmtp
+              const newRtp = media.rtp.filter((item) =>
+                supportedCodecs.includes(item.payload),
+              );
+              media.rtp = newRtp;
+
+              if (media.fmtp) {
+                media.fmtp = media.fmtp.filter((item) =>
+                  supportedCodecs.includes(item.payload),
+                );
+              }
+
+              // 2. 保留相关的 rtcp-fb
+              if (media.rtcpFb) {
+                media.rtcpFb = media.rtcpFb.filter((item) =>
+                  supportedCodecs.includes(item.payload),
+                );
+              }
+
+              // 3. 更新 payloads
+              media.payloads = newRtp.map((item) => item.payload).join(' ');
+            }
+          });
+
+          console.log('local sdpObject', sdpObject);
+          await this.pc.setLocalDescription({
+            type: 'offer',
+            sdp: sdpTransform.write(sdpObject),
+          });
           resolve(this.pc.localDescription!);
           cb(this.pc.localDescription);
         } catch (err) {
@@ -115,11 +161,6 @@ class IRtcConnection implements IRtcConnectionInterface {
         }
       };
     });
-    this.isInitiator = true;
-    const offer = await this.pc.createOffer();
-    await this.pc.setLocalDescription(offer);
-    this.offer = offer;
-    return offer;
   }
 
   async createAnswer() {
@@ -161,6 +202,9 @@ export class IRtcClient implements IRtcClientInterface {
   localStream: MediaStream;
   getVideoElement: (target: string) => HTMLVideoElement;
   addVideoElement: (target: string) => PromiseMaybe<HTMLVideoElement>;
+  videoProcessor: VideoStreamProcessor;
+
+  originalStream: MediaStream;
 
   emitter = ee();
 
@@ -173,6 +217,7 @@ export class IRtcClient implements IRtcClientInterface {
   ) {
     this.send = send;
     this.localStream = localStream;
+    this.originalStream = localStream.clone(); // 保存原始流的副本
     this.iceServers = iceServers;
     this.id = Math.random().toString(36).substring(2, 15);
     this.getVideoElement = getVideoElement;
@@ -435,6 +480,76 @@ export class IRtcClient implements IRtcClientInterface {
   once(event: ClientEventType, listener: ee.EventListener) {
     this.emitter.once(event, listener);
   }
+
+  /**
+   * 启用背景虚化
+   */
+  async enableBackgroundBlur(): Promise<void> {
+    if (!this.videoProcessor) {
+      this.videoProcessor = new VideoStreamProcessor();
+    }
+
+    try {
+      const processedStream = await this.videoProcessor.processStream(
+        this.originalStream,
+      );
+
+      // 更新所有连接的视频轨道
+      this.connections.forEach((connection) => {
+        const videoTrack = processedStream.getVideoTracks()[0];
+        const sender = connection.pc
+          .getSenders()
+          .find((s) => s.track && s.track.kind === 'video');
+        if (sender && videoTrack) {
+          sender.replaceTrack(videoTrack);
+        }
+      });
+
+      this.localStream = processedStream;
+      this.videoProcessor.setBlurEnabled(true);
+    } catch (error) {
+      console.error('启用背景虚化失败:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * 禁用背景虚化
+   */
+  async disableBackgroundBlur(): Promise<void> {
+    if (this.videoProcessor) {
+      this.videoProcessor.setBlurEnabled(false);
+
+      // 恢复原始视频轨道
+      this.connections.forEach((connection) => {
+        const originalVideoTrack = this.originalStream.getVideoTracks()[0];
+        const sender = connection.pc
+          .getSenders()
+          .find((s) => s.track && s.track.kind === 'video');
+        if (sender && originalVideoTrack) {
+          sender.replaceTrack(originalVideoTrack);
+        }
+      });
+
+      this.localStream = this.originalStream;
+    }
+  }
+
+  /**
+   * 设置虚化程度
+   */
+  setBlurAmount(amount: number): void {
+    if (this.videoProcessor) {
+      this.videoProcessor.setBlurAmount(amount);
+    }
+  }
+
+  /**
+   * 获取视频处理器
+   */
+  getVideoProcessor(): VideoStreamProcessor | null {
+    return this.videoProcessor;
+  }
 }
 
 // 使用从 rtc.ts 导入的类型定义
@@ -546,6 +661,10 @@ export class IRtcClientFactory {
     ws.onopen = () => {
       client.register();
     };
+
+    window.addEventListener('beforeunload', () => {
+      client.stop();
+    });
 
     return client;
   }

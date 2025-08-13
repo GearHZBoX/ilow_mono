@@ -123,7 +123,7 @@ export interface IRtcConnectionInterface {
   bind(localStream: MediaStream): IRtcConnectionInterface;
   init(iceServers: RTCIceServer[]): void;
   initPeerConnection(): void;
-  createOffer(): Promise<RTCSessionDescriptionInit>;
+  createOffer(cb: any): Promise<any>;
   createAnswer(): Promise<RTCSessionDescriptionInit>;
   receiveAnswer(
     answer: RTCSessionDescriptionInit,
